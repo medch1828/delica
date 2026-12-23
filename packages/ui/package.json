@@ -1,0 +1,50 @@
+{
+  "name": "@delica/ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/ui/index.ts",
+    "./api": "./src/api.ts",
+    "./auth": "./src/auth.tsx",
+    "./data": "./src/data.ts",
+    "./disputes": "./src/disputes.tsx",
+    "./form": "./src/form.ts",
+    "./guard": "./src/guard.tsx",
+    "./logo": "./src/logo.tsx",
+    "./next-config": "./next-config.mjs",
+    "./notifications": "./src/notifications.tsx",
+    "./password-form": "./src/password-form.tsx",
+    "./providers": "./src/providers.tsx",
+    "./screens": "./src/screens.tsx",
+    "./status": "./src/status.tsx",
+    "./styles.css": "./src/styles.css",
+    "./toast": "./src/toast.ts",
+    "./utils": "./src/utils.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "icons": "node scripts/build-icons.mjs",
+    "app-icons": "node scripts/build-app-icons.mjs"
+  },
+  "dependencies": {
+    "@delica/shared": "*",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@tanstack/react-query": "^5.108.9",
+    "clsx": "^2.1.1",
+    "next": "16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@material-symbols/svg-400": "^0.51.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5"
+  }
+}

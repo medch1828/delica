@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.next/
+.data/
+uploads/
+.env
+*.tsbuildinfo
+next-env.d.ts
+apps/api/src/generated/
+# Copied from packages/ui/public
+apps/*/public/

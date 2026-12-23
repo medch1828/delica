@@ -1,0 +1,92 @@
+# docker compose up --build                 everything
+# docker compose up --build kitchen         one app, with the database and the API
+# Settings come from .env (copy .env.example). Addresses between the containers are set here.
+name: delica
+
+x-api: &api
+  image: delica-api
+  build: { context: ., dockerfile: apps/api/Dockerfile }
+  environment: &api-environment
+    NODE_ENV: ${NODE_ENV:-development}
+    DATABASE_URL: postgresql://delica:${POSTGRES_PASSWORD:-delica}@db:5432/delica
+    JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env and set JWT_SECRET}
+    MARKETPLACE_URL: ${MARKETPLACE_URL:-http://localhost:3000}
+    KITCHEN_URL: ${KITCHEN_URL:-http://localhost:3001}
+    ADMIN_URL: ${ADMIN_URL:-http://localhost:3002}
+    EXPOSE_DEV_CODES: ${EXPOSE_DEV_CODES:-false}
+    CODE_WEBHOOK_URL: ${CODE_WEBHOOK_URL:-}
+  volumes: ["uploads:/data/uploads"]
+
+x-app: &app
+  build: &app-build
+    context: .
+    dockerfile: apps/app.Dockerfile
+    args: &app-args
+      API_URL: http://api:4000
+      MARKETPLACE_URL: ${MARKETPLACE_URL:-http://localhost:3000}
+      KITCHEN_URL: ${KITCHEN_URL:-http://localhost:3001}
+      ADMIN_URL: ${ADMIN_URL:-http://localhost:3002}
+  depends_on:
+    api: { condition: service_healthy }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: delica
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-delica}
+      POSTGRES_DB: delica
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U delica -d delica"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Runs once: creates the tables, then adds the reference data (and sample data outside production).
+  setup:
+    <<: *api
+    environment:
+      <<: *api-environment
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    command: ["sh", "-c", "node /app/node_modules/prisma/build/index.js migrate deploy && node dist/seed.js"]
+    healthcheck: { disable: true }
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  marketplace:
+    <<: *app
+    image: delica-marketplace
+    build:
+      <<: *app-build
+      args: { <<: *app-args, APP: marketplace }
+    ports: ["${MARKETPLACE_PORT:-3000}:3000"]
+
+  kitchen:
+    <<: *app
+    image: delica-kitchen
+    build:
+      <<: *app-build
+      args: { <<: *app-args, APP: kitchen }
+    ports: ["${KITCHEN_PORT:-3001}:3000"]
+
+  admin:
+    <<: *app
+    image: delica-admin
+    build:
+      <<: *app-build
+      args: { <<: *app-args, APP: admin }
+    ports: ["${ADMIN_PORT:-3002}:3000"]
+
+volumes:
+  database:
+  uploads:

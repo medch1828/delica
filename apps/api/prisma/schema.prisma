@@ -1,0 +1,690 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  customer
+  owner
+  admin
+  lead_admin
+}
+
+enum UserStatus {
+  active
+  flagged
+  suspended
+}
+
+enum CodePurpose {
+  password_reset
+  admin_login
+}
+
+enum BusinessStatus {
+  pending
+  approved
+  rejected
+  suspended
+}
+
+enum Level {
+  emerging
+  trusted
+  premium
+}
+
+enum Availability {
+  available
+  limited
+  paused
+}
+
+enum MediaType {
+  photo
+  video
+  document
+}
+
+enum PriceUnit {
+  from
+  kg
+  piece
+}
+
+enum Visibility {
+  public
+  restricted
+  removed
+}
+
+enum Fulfilment {
+  delivery
+  pickup
+}
+
+enum OrderStage {
+  matching
+  awaiting_bakeries
+  sampling
+  approval
+  production
+  delivery
+  completed
+  cancelled
+}
+
+enum OrderFlag {
+  none
+  capacity_alert
+}
+
+enum MatchOutcome {
+  proposed
+  conflict
+}
+
+enum Validation {
+  selected
+  considered
+  flagged
+}
+
+enum OfferResponse {
+  pending
+  accepted
+  declined
+  expired
+  replaced
+}
+
+enum ProductionStatus {
+  not_started
+  in_progress
+  completed
+  ready_for_delivery
+  delivered
+}
+
+enum SampleStatus {
+  awaiting_review
+  approved
+  needs_modification
+  rejected
+}
+
+enum ReportTarget {
+  review
+  moment
+  portfolio_photo
+}
+
+enum ReportStatus {
+  queued
+  dismissed
+  restricted
+  removed
+}
+
+enum DisputeStatus {
+  open
+  under_review
+  escalated
+  resolved
+}
+
+enum DisputeOutcome {
+  no_action
+  partial_refund
+  full_refund
+  redelivery
+}
+
+enum Audience {
+  all_owners
+  all_customers
+  all_users
+}
+
+enum AnnouncementStatus {
+  draft
+  sent
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  number       Int        @unique @default(autoincrement())
+  role         Role
+  status       UserStatus @default(active)
+  fullName     String     @map("full_name")
+  email        String?    @unique
+  phone        String?    @unique
+  passwordHash String     @map("password_hash")
+  wilayaCode   Int?       @map("wilaya_code")
+  address      String?
+  settings     Json       @default("{}")
+  failedLogins Int        @default(0) @map("failed_logins")
+  lockedUntil  DateTime?  @map("locked_until") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  wilaya          Wilaya?            @relation(fields: [wilayaCode], references: [code])
+  business        Business?
+  sessions        Session[]
+  codes           VerificationCode[]
+  orders          Order[]
+  reviews         Review[]
+  notifications   Notification[]
+  media           Media[]
+  disputesOpened  Dispute[]          @relation("openedBy")
+  disputesDecided Dispute[]          @relation("decidedBy")
+  disputeMessages DisputeMessage[]
+  reports         ContentReport[]
+  levelChanges    LevelChange[]
+  announcements   Announcement[]
+  audits          AuditLog[]
+  idempotency     IdempotencyKey[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model Session {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  familyId    String    @map("family_id") @db.Uuid
+  refreshHash String    @unique @map("refresh_hash")
+  userAgent   String?   @map("user_agent")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  rotatedAt   DateTime? @map("rotated_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+model VerificationCode {
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     String      @map("user_id") @db.Uuid
+  purpose    CodePurpose
+  codeHash   String      @map("code_hash")
+  attempts   Int         @default(0)
+  expiresAt  DateTime    @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime?   @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@map("verification_codes")
+}
+
+model Wilaya {
+  code       Int        @id
+  name       String
+  lat        Float
+  lng        Float
+  users      User[]
+  businesses Business[]
+  orders     Order[]
+
+  @@map("wilayas")
+}
+
+model Category {
+  id          String             @id @default(uuid()) @db.Uuid
+  parentId    String?            @map("parent_id") @db.Uuid
+  slug        String             @unique
+  name        String
+  description String             @default("")
+  imageUrl    String?            @map("image_url")
+  sortOrder   Int                @default(0) @map("sort_order")
+  minBatch    Int                @default(50) @map("min_batch")
+  keywords    String[]
+  active      Boolean            @default(true)
+  parent      Category?          @relation("tree", fields: [parentId], references: [id])
+  children    Category[]         @relation("tree")
+  businesses  BusinessCategory[]
+  posts       PortfolioPost[]
+  orders      Order[]
+
+  @@index([parentId, sortOrder])
+  @@map("categories")
+}
+
+model Business {
+  id              String         @id @default(uuid()) @db.Uuid
+  number          Int            @unique @default(autoincrement())
+  ownerId         String         @unique @map("owner_id") @db.Uuid
+  slug            String         @unique
+  name            String
+  about           String         @default("")
+  wilayaCode      Int            @map("wilaya_code")
+  area            String         @default("")
+  registrationNo  String?        @map("registration_no")
+  documentId      String?        @unique @map("document_id") @db.Uuid
+  docsVerifiedAt  DateTime?      @map("docs_verified_at") @db.Timestamptz(3)
+  status          BusinessStatus @default(pending)
+  statusReason    String?        @map("status_reason")
+  level           Level          @default(emerging)
+  availability    Availability   @default(available)
+  weeklyCapacity  Int            @default(100) @map("weekly_capacity")
+  minOrder        Int            @default(1) @map("min_order")
+  leadDaysMin     Int            @default(2) @map("lead_days_min")
+  leadDaysMax     Int            @default(5) @map("lead_days_max")
+  deliveryInfo    String         @default("") @map("delivery_info")
+  deliveryWilayas Int[]          @map("delivery_wilayas")
+  avatarUrl       String?        @map("avatar_url")
+  coverUrl        String?        @map("cover_url")
+  ratingAvg       Float          @default(0) @map("rating_avg")
+  ratingCount     Int            @default(0) @map("rating_count")
+  completedOrders Int            @default(0) @map("completed_orders")
+  completionRate  Float          @default(100) @map("completion_rate")
+  punctualityRate Float          @default(100) @map("punctuality_rate")
+  reliabilityRate Float          @default(100) @map("reliability_rate")
+  score           Int            @default(0)
+  onboardingStep  Int            @default(1) @map("onboarding_step")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner        User                @relation(fields: [ownerId], references: [id])
+  wilaya       Wilaya              @relation(fields: [wilayaCode], references: [code])
+  document     Media?              @relation(fields: [documentId], references: [id])
+  categories   BusinessCategory[]
+  products     Product[]
+  posts        PortfolioPost[]
+  candidates   MatchingCandidate[]
+  allocations  Allocation[]
+  reviews      Review[]
+  levelChanges LevelChange[]
+
+  @@index([status, wilayaCode])
+  @@index([level, ratingAvg])
+  @@map("businesses")
+}
+
+model BusinessCategory {
+  businessId String   @map("business_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, categoryId])
+  @@index([categoryId])
+  @@map("business_categories")
+}
+
+model Product {
+  id          String    @id @default(uuid()) @db.Uuid
+  businessId  String    @map("business_id") @db.Uuid
+  name        String
+  description String    @default("")
+  price       Int
+  unit        PriceUnit
+  minQuantity Int       @default(1) @map("min_quantity")
+  imageUrl    String?   @map("image_url")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("products")
+}
+
+model PortfolioPost {
+  id         String          @id @default(uuid()) @db.Uuid
+  businessId String          @map("business_id") @db.Uuid
+  categoryId String?         @map("category_id") @db.Uuid
+  title      String
+  mediaUrl   String          @map("media_url")
+  mediaType  MediaType       @default(photo) @map("media_type")
+  visibility Visibility      @default(public)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  business   Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category   Category?       @relation(fields: [categoryId], references: [id])
+  reports    ContentReport[]
+
+  @@index([businessId, visibility, createdAt])
+  @@map("portfolio_posts")
+}
+
+model Media {
+  id        String    @id @default(uuid()) @db.Uuid
+  ownerId   String    @map("owner_id") @db.Uuid
+  key       String    @unique
+  name      String
+  mime      String
+  type      MediaType
+  size      Int
+  isPrivate Boolean   @default(false) @map("is_private")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  owner     User      @relation(fields: [ownerId], references: [id])
+  document  Business?
+
+  @@index([ownerId])
+  @@map("media")
+}
+
+model Order {
+  id              String     @id @default(uuid()) @db.Uuid
+  number          Int        @unique @default(autoincrement())
+  customerId      String     @map("customer_id") @db.Uuid
+  categoryId      String     @map("category_id") @db.Uuid
+  preferredId     String?    @map("preferred_business_id") @db.Uuid
+  item            String
+  quantity        Int
+  unit            String     @default("pieces")
+  guests          Int?
+  sizeWeight      String     @default("") @map("size_weight")
+  flavors         String     @default("")
+  fillings        String     @default("")
+  colors          String     @default("")
+  decorations     String     @default("")
+  requirements    String     @default("")
+  budgetMin       Int        @map("budget_min")
+  budgetMax       Int        @map("budget_max")
+  total           Int
+  deadlineAt      DateTime   @map("deadline_at") @db.Timestamptz(3)
+  fulfilment      Fulfilment @default(delivery)
+  address         String     @default("")
+  wilayaCode      Int        @map("wilaya_code")
+  instructions    String     @default("")
+  stage           OrderStage @default(matching)
+  flag            OrderFlag  @default(none)
+  cancelReason    String?    @map("cancel_reason")
+  completedAt     DateTime?  @map("completed_at") @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer    User              @relation(fields: [customerId], references: [id])
+  category    Category          @relation(fields: [categoryId], references: [id])
+  wilaya      Wilaya            @relation(fields: [wilayaCode], references: [code])
+  attachments OrderAttachment[]
+  runs        MatchingRun[]
+  allocations Allocation[]
+  reviews     Review[]
+  disputes    Dispute[]
+
+  @@index([customerId, createdAt])
+  @@index([stage, deadlineAt])
+  @@index([wilayaCode, createdAt])
+  @@map("orders")
+}
+
+model OrderAttachment {
+  id      String    @id @default(uuid()) @db.Uuid
+  orderId String    @map("order_id") @db.Uuid
+  url     String
+  name    String
+  type    MediaType @default(photo)
+  order   Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_attachments")
+}
+
+model MatchingRun {
+  id          String              @id @default(uuid()) @db.Uuid
+  orderId     String              @map("order_id") @db.Uuid
+  replacement Boolean             @default(false)
+  quantity    Int
+  weights     Json
+  outcome     MatchOutcome
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  order       Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  candidates  MatchingCandidate[]
+
+  @@index([orderId, createdAt])
+  @@map("matching_runs")
+}
+
+model MatchingCandidate {
+  id          String      @id @default(uuid()) @db.Uuid
+  runId       String      @map("run_id") @db.Uuid
+  businessId  String      @map("business_id") @db.Uuid
+  capacity    Int
+  available   Int
+  score       Float
+  breakdown   Json
+  proposedQty Int         @map("proposed_qty")
+  validation  Validation
+  reason      String
+  run         MatchingRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  business    Business    @relation(fields: [businessId], references: [id])
+
+  @@index([runId])
+  @@map("matching_candidates")
+}
+
+model Allocation {
+  id               String           @id @default(uuid()) @db.Uuid
+  orderId          String           @map("order_id") @db.Uuid
+  businessId       String           @map("business_id") @db.Uuid
+  replacesId       String?          @unique @map("replaces_id") @db.Uuid
+  quantity         Int
+  amount           Int
+  reason           String           @default("")
+  response         OfferResponse    @default(pending)
+  declineReason    String?          @map("decline_reason")
+  respondBy        DateTime         @map("respond_by") @db.Timestamptz(3)
+  respondedAt      DateTime?        @map("responded_at") @db.Timestamptz(3)
+  productionStatus ProductionStatus @default(not_started) @map("production_status")
+  deadlineAt       DateTime         @map("deadline_at") @db.Timestamptz(3)
+  deliveredAt      DateTime?        @map("delivered_at") @db.Timestamptz(3)
+  version          Int              @default(1)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order      Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  business   Business           @relation(fields: [businessId], references: [id])
+  replaces   Allocation?        @relation("replacement", fields: [replacesId], references: [id])
+  replacedBy Allocation?        @relation("replacement")
+  samples    Sample[]
+  updates    ProductionUpdate[]
+  review     Review?
+  disputes   Dispute[]
+
+  @@index([businessId, response, deadlineAt])
+  @@index([orderId])
+  @@index([response, respondBy])
+  @@map("allocations")
+}
+
+model Sample {
+  id           String       @id @default(uuid()) @db.Uuid
+  allocationId String       @map("allocation_id") @db.Uuid
+  revision     Int
+  title        String       @default("")
+  mediaUrl     String       @map("media_url")
+  mediaType    MediaType    @default(photo) @map("media_type")
+  caption      String       @default("")
+  status       SampleStatus @default(awaiting_review)
+  customerNote String?      @map("customer_note")
+  reviewedAt   DateTime?    @map("reviewed_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  allocation   Allocation   @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+
+  @@unique([allocationId, revision])
+  @@map("samples")
+}
+
+model ProductionUpdate {
+  id           String           @id @default(uuid()) @db.Uuid
+  allocationId String           @map("allocation_id") @db.Uuid
+  status       ProductionStatus
+  note         String           @default("")
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  allocation   Allocation       @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+
+  @@index([allocationId, createdAt])
+  @@map("production_updates")
+}
+
+model Review {
+  id           String          @id @default(uuid()) @db.Uuid
+  number       Int             @unique @default(autoincrement())
+  allocationId String          @unique @map("allocation_id") @db.Uuid
+  orderId      String          @map("order_id") @db.Uuid
+  businessId   String          @map("business_id") @db.Uuid
+  customerId   String          @map("customer_id") @db.Uuid
+  rating       Int
+  body         String
+  occasion     String          @default("")
+  photos       String[]
+  visibility   Visibility      @default(public)
+  reply        String?
+  repliedAt    DateTime?       @map("replied_at") @db.Timestamptz(3)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  allocation   Allocation      @relation(fields: [allocationId], references: [id])
+  order        Order           @relation(fields: [orderId], references: [id])
+  business     Business        @relation(fields: [businessId], references: [id])
+  customer     User            @relation(fields: [customerId], references: [id])
+  reports      ContentReport[]
+
+  @@index([businessId, visibility, createdAt])
+  @@index([customerId, createdAt])
+  @@map("reviews")
+}
+
+model ContentReport {
+  id         String         @id @default(uuid()) @db.Uuid
+  target     ReportTarget
+  reviewId   String?        @map("review_id") @db.Uuid
+  postId     String?        @map("post_id") @db.Uuid
+  reporterId String         @map("reporter_id") @db.Uuid
+  reason     String
+  details    String         @default("")
+  status     ReportStatus   @default(queued)
+  resolvedAt DateTime?      @map("resolved_at") @db.Timestamptz(3)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  review     Review?        @relation(fields: [reviewId], references: [id])
+  post       PortfolioPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reporter   User           @relation(fields: [reporterId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("content_reports")
+}
+
+model Dispute {
+  id             String           @id @default(uuid()) @db.Uuid
+  number         Int              @unique @default(autoincrement())
+  orderId        String           @map("order_id") @db.Uuid
+  allocationId   String           @map("allocation_id") @db.Uuid
+  openedById     String           @map("opened_by") @db.Uuid
+  title          String
+  claimedAmount  Int              @default(0) @map("claimed_amount")
+  status         DisputeStatus    @default(open)
+  slaDueAt       DateTime         @map("sla_due_at") @db.Timestamptz(3)
+  outcome        DisputeOutcome?
+  refundAmount   Int?             @map("refund_amount")
+  decisionReason String?          @map("decision_reason")
+  decidedById    String?          @map("decided_by") @db.Uuid
+  decidedAt      DateTime?        @map("decided_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  order          Order            @relation(fields: [orderId], references: [id])
+  allocation     Allocation       @relation(fields: [allocationId], references: [id])
+  openedBy       User             @relation("openedBy", fields: [openedById], references: [id])
+  decidedBy      User?            @relation("decidedBy", fields: [decidedById], references: [id])
+  messages       DisputeMessage[]
+
+  @@index([status, slaDueAt])
+  @@map("disputes")
+}
+
+model DisputeMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  disputeId String   @map("dispute_id") @db.Uuid
+  senderId  String   @map("sender_id") @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  dispute   Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  sender    User     @relation(fields: [senderId], references: [id])
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_messages")
+}
+
+model LevelChange {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  from       Level    @map("from_level")
+  to         Level    @map("to_level")
+  adminId    String   @map("admin_id") @db.Uuid
+  reason     String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  business   Business @relation(fields: [businessId], references: [id])
+  admin      User     @relation(fields: [adminId], references: [id])
+
+  @@index([createdAt])
+  @@map("level_changes")
+}
+
+model Announcement {
+  id            String             @id @default(uuid()) @db.Uuid
+  authorId      String             @map("author_id") @db.Uuid
+  audience      Audience
+  headline      String
+  body          String
+  status        AnnouncementStatus @default(draft)
+  sentAt        DateTime?          @map("sent_at") @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  author        User               @relation(fields: [authorId], references: [id])
+  notifications Notification[]
+
+  @@map("announcements")
+}
+
+model Notification {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  announcementId String?       @map("announcement_id") @db.Uuid
+  type           String
+  title          String
+  body           String        @default("")
+  link           String?
+  readAt         DateTime?     @map("read_at") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  announcement   Announcement? @relation(fields: [announcementId], references: [id])
+
+  @@index([userId, readAt, createdAt])
+  @@index([announcementId])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String?  @map("actor_id") @db.Uuid
+  action      String
+  targetType  String   @map("target_type")
+  targetId    String   @map("target_id")
+  targetLabel String   @map("target_label")
+  reason      String
+  before      Json?
+  after       Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  actor       User?    @relation(fields: [actorId], references: [id])
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
+  @@map("audit_log")
+}
+
+model IdempotencyKey {
+  userId    String   @map("user_id") @db.Uuid
+  key       String
+  scope     String
+  response  Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}

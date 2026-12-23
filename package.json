@@ -1,0 +1,28 @@
+{
+  "name": "delica",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/api", "apps/marketplace", "apps/kitchen", "apps/admin", "packages/shared", "packages/ui"],
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "marketplace": "node scripts/start.mjs marketplace",
+    "kitchen": "node scripts/start.mjs kitchen",
+    "admin": "node scripts/start.mjs admin",
+    "services": "node scripts/services.mjs",
+    "db:local": "npm run db:local -w @delica/api",
+    "db:migrate": "npm run db:migrate -w @delica/api",
+    "db:seed": "npm run db:seed -w @delica/api --",
+    "build": "npm run build -w @delica/api -w @delica/marketplace -w @delica/kitchen -w @delica/admin",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm run test -w @delica/api"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "eslint": "^9.39.0",
+    "eslint-config-next": "16.5.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

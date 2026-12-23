@@ -1,0 +1,3 @@
+# The same line endings on every computer. Windows needs CRLF in its start files.
+* text=auto eol=lf
+*.cmd text eol=crlf

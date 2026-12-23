@@ -1,0 +1,137 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/manrope/wght.css';
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+/* The classes used in this package. Each app adds its own by itself. */
+@source './';
+
+/* Design tokens, taken from the Delica Figma file. */
+@theme {
+  --font-sans: 'Manrope Variable', system-ui, sans-serif;
+  --font-heading: 'Manrope Variable', system-ui, sans-serif;
+  --font-inter: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-page: #ffffff;
+  --color-surface: #fffdf9;
+  --color-cream: #fff8ee;
+  --color-field: #fcf9ff;
+  --color-tonal: #eae2f1;
+  --color-tonal-soft: #eee6f5;
+  --color-primary: #563475;
+  --color-primary-hover: #472a62;
+  --color-ai: #60058f;
+  --color-deep: #40007b;
+  --color-star: #755299;
+  --color-sidebar: #292033;
+  --color-ink: #49372f;
+  --color-muted: #6f5a51;
+  --color-placeholder: #6b7280;
+  --color-line: #785f85;
+  --color-success: #e3f3e7;
+  --color-success-bright: #e1ffe4;
+  --color-on-success: #14381e;
+  --color-green: #296a49;
+  --color-warning: #ffefd7;
+  --color-warning-warm: #ffede5;
+  --color-on-warning: #412d00;
+  --color-orange: #9b4500;
+  --color-danger: #ffedeb;
+  --color-on-danger: #68000d;
+  --color-red: #ba1a1a;
+
+  /* rem sizes, so the baker app's "Text size" setting scales everything. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-2sm: 0.8125rem;
+  --text-2sm--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-hero: 2.75rem;
+  --text-hero--line-height: 3.25rem;
+
+  --radius-field: 0.5rem;
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+  --radius-panel: 1.25rem;
+  --shadow-card: 0 6px 4px rgb(117 92 139 / 0.2);
+  --animate-in: rise 0.18s ease-out;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+}
+
+:root {
+  --card-line: color-mix(in srgb, var(--color-line) 60%, transparent);
+}
+[data-area='baker'], [data-area='admin'] {
+  --card-line: var(--color-line);
+}
+[data-area='admin'] {
+  --font-sans: var(--font-inter);
+  font-family: var(--font-inter);
+}
+
+/* The baker app uses larger touch targets and larger labels. */
+[data-area='baker'] .control { min-height: 3.5rem; border-radius: var(--radius-control); font-size: var(--text-base); }
+[data-area='baker'] .card { border-radius: var(--radius-panel); }
+.field-label { font-size: var(--text-xs); line-height: 1rem; font-weight: 600; }
+[data-area='baker'] .field-label { font-size: var(--text-md); line-height: 1.25rem; }
+
+/* The admin console is denser, with rounder fields and grey search boxes, as in the design. */
+[data-area='admin'] .control { min-height: 2.375rem; padding-block: 0.375rem; font-size: var(--text-2sm); background-color: var(--color-surface); }
+[data-area='admin'] .card { border-radius: var(--radius-control); }
+[data-area='admin'] .grey { background-color: rgb(220 220 220 / 0.7); border-color: transparent; }
+[data-area='admin'] :is(h1, h2, h3) { font-family: var(--font-heading); }
+
+@layer base {
+  html { color: var(--color-ink); background: var(--color-page); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+  html[data-text-size='large'] { font-size: 112.5%; }
+  html[data-text-size='extra'] { font-size: 125%; }
+  h1, h2, h3 { font-family: var(--font-heading); text-wrap: balance; }
+  button, [role='button'], label[for], select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  ::placeholder { color: var(--color-placeholder); opacity: 1; }
+  dialog::backdrop { background: rgb(73 55 47 / 0.5); }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+@utility card {
+  background: var(--color-surface);
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius-card);
+}
+@utility control {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--color-field);
+  color: var(--color-ink);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-field);
+  font-size: var(--text-sm);
+  &:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -1px; }
+  &[aria-invalid='true'] { border-color: var(--color-red); outline-color: var(--color-red); }
+  &:disabled { background: var(--color-tonal); }
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+}
