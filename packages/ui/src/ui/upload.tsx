@@ -9,10 +9,12 @@ import { Icon, type IconName } from './icon';
 const MB = 1024 * 1024;
 export const IMAGE_TYPES = 'image/jpeg,image/png,image/webp,image/avif,image/heic';
 export const VIDEO_TYPES = 'video/mp4,video/webm,video/quicktime';
+/** Photos are made smaller before they are sent, so the limit of the host does not matter for them. */
+const limitOf = (type: string) => (type.startsWith('image/') ? 10 : Math.min(type.startsWith('video/') ? 50 : 10, Number(process.env.MAX_UPLOAD_MB) || 50));
 /** Catches the common mistakes before sending. The API checks the real content again. */
 export function fileProblem(file: File, accept: string) {
   if (file.type && !accept.split(',').includes(file.type)) return `${file.name}: this type of file cannot be used here.`;
-  if (file.size > (file.type.startsWith('video/') ? 50 : 10) * MB) return `${file.name} is too large. Use up to ${file.type.startsWith('video/') ? 50 : 10} MB.`;
+  if (file.size > limitOf(file.type) * MB) return `${file.name} is too large. Use up to ${limitOf(file.type)} MB.`;
   return null;
 }
 

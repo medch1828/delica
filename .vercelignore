@@ -1,0 +1,14 @@
+# Never sent to Vercel: local settings, the local database, uploads and everything that is built there.
+.env
+.env.local
+.git
+.data
+.next
+.vercel
+node_modules
+dist
+uploads
+*.tsbuildinfo
+next-env.d.ts
+apps/api/src/generated
+apps/*/public

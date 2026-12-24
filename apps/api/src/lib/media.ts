@@ -1,24 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import sharp from 'sharp';
 import type { MediaView } from '@delica/shared';
 import { db } from '../db';
 import type { Media, MediaType } from '../generated/prisma/client';
-import { env } from '../env';
 import { AppError, invalid } from './errors';
+import { storeFile } from './storage';
 
 const MB = 1024 * 1024;
 export const MAX_UPLOAD = 50 * MB;
 const IMAGES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/heic'];
 const VIDEOS = ['video/mp4', 'video/webm', 'video/quicktime'];
 
-/** Swap these two functions for an S3 client to store files elsewhere. */
-async function store(key: string, data: Buffer) {
-  await mkdir(env.UPLOAD_DIR, { recursive: true });
-  await writeFile(join(env.UPLOAD_DIR, key), data);
-}
 export const mediaUrl = (id: string) => `/api/v1/files/${id}`;
 export const mediaView = (m: Media): MediaView => ({ id: m.id, url: mediaUrl(m.id), name: m.name, type: m.type });
 
@@ -42,7 +35,7 @@ export async function saveUpload(ownerId: string, name: string, data: Buffer, is
     throw new AppError(415, 'UNSUPPORTED_FILE', 'Use a JPG, PNG, WebP, MP4, WebM or PDF file.');
   }
   const key = `${id}.${file.ext}`;
-  await store(key, file.data);
+  await storeFile(key, file.data, file.mime);
   return db.media.create({ data: { id, ownerId, key, name: name.slice(0, 120), mime: file.mime, type: file.type, size: file.data.length, isPrivate } });
 }
 

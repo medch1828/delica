@@ -5,7 +5,7 @@ import {
 import { db } from '../db';
 import type { User } from '../generated/prisma/client';
 import {
-  authenticate, checkCredentials, endAllSessions, endSession, hashPassword, refreshSession, sendCode, startSession, useCode,
+  authenticate, checkCodes, checkCredentials, endAllSessions, endSession, hashPassword, refreshSession, sendCode, startSession, useCode,
 } from '../lib/auth';
 import { checkApp } from '../lib/apps';
 import { AppError, invalid, isUniqueError } from '../lib/errors';
@@ -91,6 +91,7 @@ export const authRoutes: FastifyPluginAsyncZod = async (app) => {
   });
 
   app.post('/password/forgot', { config: strict, schema: { body: forgotSchema } }, async (req) => {
+    checkCodes(req, 'password_reset');
     const user = await findByIdentifier(req.body.identifier);
     const code = user && user.status !== 'suspended' ? await sendCode(req, user, 'password_reset') : null;
     return { ok: true, devCode: code?.devCode };

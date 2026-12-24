@@ -14,6 +14,7 @@ import { AppError, conflict, forbidden, invalid, notFound } from '../lib/errors'
 import { paginate } from '../lib/http';
 import { audit, notify } from '../lib/log';
 import { mediaUrl } from '../lib/media';
+import { keepShared } from '../lib/demo';
 import { bookedQuantities, lockOrder, reallocate, refreshReputation, replaceAllocation } from '../lib/orders';
 import {
   candidateInclude, candidateView, categoryTree, disputeDetail, disputeInclude, disputeSummary, orderDetail, orderInclude, orderSummary, postInclude,
@@ -133,8 +134,9 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.post('/businesses/:id/action', { schema: { params: idParams, body: businessActionSchema } }, async (req) => {
     const { action, reason } = req.body;
-    const business = await db.business.findUnique({ where: { id: req.params.id } });
+    const business = await db.business.findUnique({ where: { id: req.params.id }, include: { owner: true } });
     if (!business) throw notFound('This bakery');
+    if (action === 'suspend') keepShared(business.owner);
     const allowed = {
       verify_docs: !business.docsVerifiedAt && Boolean(business.documentId), approve: ['pending', 'rejected'].includes(business.status), reject: business.status === 'pending',
       suspend: business.status === 'approved', reinstate: business.status === 'suspended',
@@ -230,6 +232,7 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
     const { action, reason } = req.body;
     const user = await db.user.findFirst({ where: { id: req.params.id, role: 'customer' } });
     if (!user) throw notFound('This customer');
+    if (action === 'suspend') keepShared(user);
     const next = { suspend: 'suspended', reinstate: 'active', flag: 'flagged', reset_password: user.status }[action] as typeof user.status;
     if (action !== 'reset_password' && next === user.status) throw conflict('INVALID_TRANSITION', `This customer is already ${next}.`);
     if (action === 'reset_password' && user.status === 'suspended') throw conflict('INVALID_TRANSITION', 'Reinstate this customer first.');

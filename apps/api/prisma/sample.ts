@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import sharp from 'sharp';
 import { MATCH_WEIGHTS, slugify, splitAmount, type Level, type OfferResponse, type OrderStage, type ProductionStatus, type SampleStatus } from '@delica/shared';
 import type { Prisma, PrismaClient } from '../src/generated/prisma/client';
 import { hashPassword } from '../src/lib/auth';
 import { refreshReputation } from '../src/lib/orders';
+import { storeFile } from '../src/lib/storage';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -144,7 +143,7 @@ const ITEMS: Record<string, [string, string][]> = {
 };
 const photo = (name: string) => `/seed/${name}.jpg`;
 
-export async function seedSampleData(db: PrismaClient, uploadDir: string) {
+export async function seedSampleData(db: PrismaClient) {
   const [password, pin, unusable] = await Promise.all([hashPassword('Delica2026!'), hashPassword('2580'), hashPassword(randomUUID())]);
   const categories = new Map((await db.category.findMany()).map((c) => [c.slug, c]));
   const categoryId = (slug: string) => categories.get(slug)!.id;
@@ -171,7 +170,6 @@ export async function seedSampleData(db: PrismaClient, uploadDir: string) {
   await db.user.createMany({ data: others });
 
   // Bakeries
-  await mkdir(uploadDir, { recursive: true });
   interface Baker { id: string; ownerId: string; name: string; seed: BakerySeed }
   const bakery: Record<number, Baker> = {};
   for (const [index, seed] of BAKERIES.entries()) {
@@ -180,7 +178,7 @@ export async function seedSampleData(db: PrismaClient, uploadDir: string) {
     }, pin);
     const documentId = randomUUID();
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="#fff"/><g font-family="Arial" fill="#333"><text x="80" y="140" font-size="40" font-weight="bold">SAMPLE REGISTER EXTRACT</text><text x="80" y="200" font-size="26">For demonstration only. Not an official document.</text><text x="80" y="330" font-size="30">Business: ${seed.name.replace('&', '&amp;')}</text><text x="80" y="390" font-size="30">Owner: ${seed.owner}</text><text x="80" y="450" font-size="30">Register no.: ${seed.registration}</text></g></svg>`;
-    await sharp(Buffer.from(svg)).webp().toFile(join(uploadDir, `${documentId}.webp`));
+    await storeFile(`${documentId}.webp`, await sharp(Buffer.from(svg)).webp().toBuffer(), 'image/webp');
     await db.media.create({ data: { id: documentId, ownerId: owner.id, key: `${documentId}.webp`, name: 'register-extract.webp', mime: 'image/webp', type: 'photo', size: 20_000, isPrivate: true } });
     const row = await db.business.create({
       data: {

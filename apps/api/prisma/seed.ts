@@ -1,5 +1,5 @@
 /**
- * npm run db:seed              reference data, plus sample data when the database is empty (never in production)
+ * npm run db:seed              reference data, plus sample data when the database is empty (in production only with DEMO_MODE=true)
  * npm run db:seed -- --reset   deletes everything first (never in production)
  * Set ADMIN_EMAIL and ADMIN_PASSWORD to create the first lead admin of a real installation.
  */
@@ -25,12 +25,12 @@ if (email && password && !(await db.user.count({ where: { role: 'lead_admin' } }
   await db.user.create({ data: { role: 'lead_admin', fullName: 'Lead Admin', email: email.toLowerCase(), passwordHash: await hashPassword(checked) } });
   console.log('Created the first lead admin.');
 }
-if (isProduction) {
-  console.log('Reference data is ready. Sample data is never added in production.');
+if (isProduction && !env.DEMO_MODE) {
+  console.log('Reference data is ready. Sample data is only added in production with DEMO_MODE=true.');
 } else if (await db.user.count({ where: { role: 'customer' } })) {
   console.log('Sample data is already there. Use "npm run db:seed -- --reset" to start again.');
 } else {
-  await seedSampleData(db, env.UPLOAD_DIR);
+  await seedSampleData(db);
   console.log(`Sample data is ready. Sign in with:
   Customer  amira@delica.test   Delica2026!
   Baker     0550 00 00 01       PIN 2580

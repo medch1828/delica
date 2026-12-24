@@ -1,3 +1,4 @@
+import type { FastifyBaseLogger } from 'fastify';
 import { transaction, db } from './db';
 import { replaceAllocation, lockOrder, refreshReputation } from './lib/orders';
 
@@ -21,4 +22,14 @@ export async function sweep(now = new Date()) {
   await db.idempotencyKey.deleteMany({ where: { createdAt: { lt: old } } });
   await db.verificationCode.deleteMany({ where: { expiresAt: { lt: old } } });
   await db.session.deleteMany({ where: { expiresAt: { lt: now } } });
+}
+
+export const SWEEP_EVERY = 60_000;
+let running = false;
+/** Runs the sweep, unless the last one is still busy. */
+export async function runSweep(log: FastifyBaseLogger) {
+  if (running) return;
+  running = true;
+  await sweep().catch((error: unknown) => log.error(error, 'The background sweep failed'));
+  running = false;
 }

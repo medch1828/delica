@@ -1,4 +1,5 @@
 import type { MediaView, Problem } from '@delica/shared';
+import { shrinkPhoto } from './photo';
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly errors: NonNullable<Problem['errors']> = []) {
@@ -28,6 +29,7 @@ async function read<T>(response: Response): Promise<T> {
   try { data = text ? JSON.parse(text) : null; } catch { /* Not JSON: handled below */ }
   if (response.ok) return data as T;
   const problem = data as Partial<Problem> | null;
+  if (response.status === 413 && !problem?.detail) throw new ApiError(413, 'FILE_TOO_LARGE', 'This file is too large.');
   throw new ApiError(response.status, problem?.code ?? 'UNAVAILABLE', problem?.detail ?? 'Delica is not answering right now. Please try again in a moment.', problem?.errors);
 }
 
@@ -60,9 +62,9 @@ export async function fetchMe<T>(): Promise<T | null> {
   return (await renew()) ? api<T | null>('/auth/me') : null;
 }
 
-export function upload(file: File, isPrivate = false) {
+export async function upload(file: File, isPrivate = false) {
   const body = new FormData();
-  body.append('file', file);
+  body.append('file', await shrinkPhoto(file), file.name);
   return api<MediaView>(`/uploads?private=${isPrivate}`, { method: 'POST', body });
 }
 

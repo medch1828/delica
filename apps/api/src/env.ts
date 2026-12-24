@@ -16,6 +16,14 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().default(4000),
   UPLOAD_DIR: z.string().default('./uploads').transform((value) => resolve(value)),
   EXPOSE_DEV_CODES: z.stringbool().default(false),
+  /** A public demo: sample data in production, and sample accounts that everyone shares. See lib/demo.ts. */
+  DEMO_MODE: z.stringbool().default(false),
+  /** The marketplace proves with this key that it may say which visitor it asks for. */
+  INTERNAL_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
+  /** Set by Vercel. */
+  VERCEL: z.stringbool().default(false),
+  BLOB_STORE_ID: z.string().optional(),
+  BLOB_READ_WRITE_TOKEN: z.string().optional(),
   /** Receives { channel, to, message } for every one-time code. Connect it to an SMS or email provider. */
   CODE_WEBHOOK_URL: z.url().optional().or(z.literal('').transform(() => undefined)),
 }).superRefine((env, ctx) => {

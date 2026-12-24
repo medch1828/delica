@@ -9,3 +9,4 @@ next-env.d.ts
 apps/api/src/generated/
 # Copied from packages/ui/public
 apps/*/public/
+.vercel/

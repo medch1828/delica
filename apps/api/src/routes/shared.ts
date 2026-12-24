@@ -5,10 +5,12 @@ import {
 } from '@delica/shared';
 import { db, transaction, type Prisma } from '../db';
 import { authenticate, checkCredentials, endAllSessions, hashPassword, requireRole, startSession } from '../lib/auth';
+import { keepShared } from '../lib/demo';
 import { AppError, conflict, forbidden, invalid, isUniqueError, notFound } from '../lib/errors';
 import { paginate } from '../lib/http';
 import { notify } from '../lib/log';
 import { mediaView, saveUpload } from '../lib/media';
+import { sendStored } from '../lib/storage';
 import { disputeDetail, disputeInclude, disputeSummary, meView } from '../lib/views';
 import { checkNewPassword } from './auth';
 
@@ -23,9 +25,9 @@ export const sharedRoutes: FastifyPluginAsyncZod = async (app) => {
       if (!user || (user.id !== media.ownerId && user.role !== 'admin' && user.role !== 'lead_admin')) throw notFound('This file');
     }
     if (!media) throw notFound('This file');
-    return reply.type(media.mime)
-      .header('cache-control', media.isPrivate ? 'private, no-store' : 'public, max-age=31536000, immutable')
-      .sendFile(media.key, { cacheControl: false });
+    reply.type(media.mime);
+    if (!media.isPrivate) reply.header('cache-control', 'public, max-age=31536000, immutable');
+    return sendStored(req, reply, media.key);
   });
 
   await app.register(async (secured: typeof app) => {
@@ -43,6 +45,7 @@ export const sharedRoutes: FastifyPluginAsyncZod = async (app) => {
 
     secured.patch('/me', { schema: { body: updateMeSchema } }, async (req) => {
       const { settings, ...profile } = req.body;
+      if (profile.phone !== undefined || profile.email !== undefined) keepShared(req.user);
       if (req.user.role === 'owner' && profile.phone === null) throw invalid('phone', 'You sign in with this number, so it cannot be empty');
       if (req.user.role !== 'owner' && profile.email === null) throw invalid('email', 'You sign in with this email, so it cannot be empty');
       const user = await db.user.update({
@@ -55,6 +58,7 @@ export const sharedRoutes: FastifyPluginAsyncZod = async (app) => {
     });
 
     secured.post('/me/password', { schema: { body: changePasswordSchema } }, async (req, reply) => {
+      keepShared(req.user);
       await checkCredentials(req.user, req.body.current).catch((error: unknown) => {
         throw error instanceof AppError && error.code === 'INVALID_CREDENTIALS' ? invalid('current', 'This is not your current password') : error;
       });

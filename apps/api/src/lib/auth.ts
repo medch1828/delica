@@ -7,6 +7,7 @@ import { db } from '../db';
 import type { Business, CodePurpose, User } from '../generated/prisma/client';
 import { ORIGINS, env, isProduction } from '../env';
 import { appOf, cookieNames } from './apps';
+import { isShared } from './demo';
 import { AppError, forbidden } from './errors';
 
 export type AuthUser = User & { business: Business | null };
@@ -41,6 +42,7 @@ export async function checkCredentials(user: User | null, password: string) {
     throw new AppError(423, 'ACCOUNT_LOCKED', `Too many wrong tries. Try again in ${minutes} min, or reset it with a code.`);
   }
   if (!(await verify(user.passwordHash, password))) {
+    if (isShared(user)) throw wrong;
     const { failedLogins } = await db.user.update({
       where: { id: user.id }, data: { failedLogins: { increment: 1 } }, select: { failedLogins: true },
     });
@@ -129,13 +131,21 @@ export const requireRole = (...roles: Role[]) => async (req: FastifyRequest) => 
 const CODE_MS = 10 * MINUTE;
 const codeHash = (userId: string, code: string) => createHmac('sha256', secret).update(`${userId}:${code}`).digest('hex');
 
+/** A demo sends no messages. It shows the sign-in code after the right password, but a reset code would open any account to everyone. */
+const isShown = (purpose: CodePurpose) => env.EXPOSE_DEV_CODES || (env.DEMO_MODE && !env.CODE_WEBHOOK_URL && purpose === 'admin_login');
+
+/** Call this before looking for an account, so the answer does not tell whether it exists. */
+export function checkCodes(req: FastifyRequest, purpose: CodePurpose) {
+  if (!isProduction || env.CODE_WEBHOOK_URL || isShown(purpose)) return;
+  if (env.DEMO_MODE) throw new AppError(503, 'CODES_UNAVAILABLE', 'This is a demo that sends no messages, so a password cannot be reset here.');
+  req.log.error('CODE_WEBHOOK_URL is not set, so one-time codes cannot be delivered.');
+  throw new AppError(503, 'CODES_UNAVAILABLE', 'We cannot send codes right now. Please contact Delica support.');
+}
+
 export async function sendCode(req: FastifyRequest, user: User, purpose: CodePurpose) {
-  if (isProduction && !env.CODE_WEBHOOK_URL) {
-    req.log.error('CODE_WEBHOOK_URL is not set, so one-time codes cannot be delivered.');
-    throw new AppError(503, 'CODES_UNAVAILABLE', 'We cannot send codes right now. Please contact Delica support.');
-  }
+  checkCodes(req, purpose);
   const recent = await db.verificationCode.count({ where: { userId: user.id, purpose, createdAt: { gt: new Date(Date.now() - 60 * MINUTE) } } });
-  if (recent >= 5) throw new AppError(429, 'RATE_LIMITED', 'Too many codes requested. Try again in an hour.');
+  if (recent >= 5 && !isShared(user)) throw new AppError(429, 'RATE_LIMITED', 'Too many codes requested. Try again in an hour.');
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   const row = await db.verificationCode.create({
     data: { userId: user.id, purpose, codeHash: codeHash(user.id, code), expiresAt: new Date(Date.now() + CODE_MS) },
@@ -151,10 +161,10 @@ export async function sendCode(req: FastifyRequest, user: User, purpose: CodePur
       signal: AbortSignal.timeout(10_000),
     }).then((r) => r.ok, () => false);
     if (!sent) throw new AppError(503, 'CODES_UNAVAILABLE', 'We could not send the code. Try again in a moment.');
-  } else {
+  } else if (!isProduction) {
     req.log.info(`One-time code for ${user.role} ${user.number} (${purpose}): ${code}`);
   }
-  return { id: row.id, devCode: env.EXPOSE_DEV_CODES ? code : undefined };
+  return { id: row.id, devCode: isShown(purpose) ? code : undefined };
 }
 
 export async function useCode(where: { id: string } | { userId: string }, purpose: CodePurpose, code: string) {

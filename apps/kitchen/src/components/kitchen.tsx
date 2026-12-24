@@ -5,6 +5,7 @@ import { useState } from 'react';
 import {
   AVAILABILITY, WILAYAS, businessSchema, portfolioSchema, priceText, productSchema, type CategoryView, type MediaView, type OwnerBusiness, type PostView, type ProductView,
 } from '@delica/shared';
+import { DemoNote } from '@delica/ui/auth';
 import { useUser } from '@delica/ui/guard';
 import { Mascot } from '@delica/ui/logo';
 import { Avatar, Button, Card, Chip, Confirm, Dialog, Empty, IMAGE_TYPES, Icon, IconButton, Input, Loaded, LoadedPages, LoadingRows, Photo, Progress, Select, Textarea, UploadButton, VIDEO_TYPES, WilayaSelect } from '@delica/ui';
@@ -110,6 +111,7 @@ function Wizard({ business, categories }: { business: OwnerBusiness; categories:
         {step === 1 && <><Card className="p-4"><h2 className="mb-3 text-lg font-bold">3. How Much Can You Make?</h2><Capacity form={shared} /></Card><Card className="p-4"><h2 className="mb-3 text-lg font-bold">4. Where Are You?</h2><Location form={shared} /></Card></>}
         {step === 2 && <>
           <Card className="flex flex-col gap-4 p-4"><h2 className="text-lg font-bold">5. Your Register Document</h2><Input {...form.field('registrationNo')} label="Register Number" placeholder="RC-16/00-123456B" />
+            <DemoNote />
             <UploadButton isPrivate accept={`${IMAGE_TYPES},application/pdf`} icon={files.documentId || business.hasDocument ? 'check_circle' : 'add_a_photo'} label={files.documentId?.name ?? (business.hasDocument ? 'Document added. Tap to replace it.' : 'Add a photo or PDF')} onUploaded={(documentId) => setFiles({ ...files, documentId })} className="min-h-24" /><p className="flex gap-2 text-2sm text-muted"><Icon name="lock" className="size-4" />Only our team can see this document.</p></Card>
           <Card className="flex flex-col gap-4 p-4"><h2 className="text-lg font-bold">6. Show Your Kitchen</h2><Textarea {...form.field('about')} label="About Your Kitchen" maxLength={1000} placeholder="Homemade Algerian sweets with pure butter and natural honey." />
             <div className="grid grid-cols-2 gap-3">{([['avatarId', 'Your photo'], ['coverId', 'Cover photo']] as const).map(([key, label]) => files[key] ? <Photo key={key} src={files[key]!.url} alt={label} className="h-24 w-full rounded-card" /> : <UploadButton key={key} label={label} className="min-h-24" onUploaded={(media) => setFiles({ ...files, [key]: media })} />)}</div></Card>

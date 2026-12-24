@@ -3,19 +3,22 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
-import files from '@fastify/static';
 import swagger from '@fastify/swagger';
-import Fastify, { type FastifyError } from 'fastify';
+import { waitUntil } from '@vercel/functions';
+import Fastify, { type FastifyError, type FastifyRequest } from 'fastify';
 import {
   hasZodFastifySchemaValidationErrors, jsonSchemaTransform, serializerCompiler, validatorCompiler, type ZodTypeProvider,
 } from 'fastify-type-provider-zod';
+import { timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import type { Problem } from '@delica/shared';
 import { db } from './db';
 import { ORIGINS, env, isProduction } from './env';
+import { SWEEP_EVERY, runSweep } from './jobs';
 import { appOf, readApp } from './lib/apps';
 import { AppError } from './lib/errors';
 import { MAX_UPLOAD } from './lib/media';
+import { inBlobStore } from './lib/storage';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { bakerRoutes } from './routes/baker';
@@ -28,6 +31,14 @@ const TITLES: Record<number, string> = {
   415: 'Unsupported file', 422: 'Cannot be done', 423: 'Locked', 429: 'Too many requests', 500: 'Server error', 503: 'Unavailable',
 };
 
+/** Pages that the marketplace builds on its server come from one address. It names the visitor, and proves with the key that it may. */
+function visitorOf(req: FastifyRequest) {
+  const { 'x-delica-visitor': visitor, 'x-delica-key': key } = req.headers;
+  if (!env.INTERNAL_KEY || typeof visitor !== 'string' || typeof key !== 'string') return req.ip;
+  const [given, own] = [Buffer.from(key), Buffer.from(env.INTERNAL_KEY)];
+  return given.length === own.length && timingSafeEqual(given, own) ? visitor : req.ip;
+}
+
 export async function buildApp() {
   const app = Fastify({
     logger: env.NODE_ENV === 'test' ? false : { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
@@ -39,14 +50,28 @@ export async function buildApp() {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  mkdirSync(env.UPLOAD_DIR, { recursive: true });
+  // Answers belong to one visitor, unless a route says otherwise.
+  app.addHook('onRequest', async (_req, reply) => { reply.header('cache-control', 'private, no-store'); });
+  if (env.VERCEL) {
+    // Vercel pauses the API between requests, so a timer would stand still. Requests start the sweep, at most once a minute.
+    let last = 0;
+    app.addHook('onRequest', async () => {
+      if (Date.now() - last < SWEEP_EVERY) return;
+      last = Date.now();
+      waitUntil(runSweep(app.log));
+    });
+  }
   await app.register(helmet);
   await app.register(cors, { origin: Object.values(ORIGINS), credentials: true });
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: MAX_UPLOAD, files: 1, fields: 2 } });
-  await app.register(files, { root: env.UPLOAD_DIR, serve: false });
+  if (!inBlobStore) {
+    mkdirSync(env.UPLOAD_DIR, { recursive: true });
+    // Loaded only here: Vercel cannot load this package, and does not need it.
+    await app.register(import('@fastify/static'), { root: env.UPLOAD_DIR, serve: false });
+  }
   await app.register(rateLimit, {
-    max: env.NODE_ENV === 'test' ? 100_000 : 300, timeWindow: '1 minute',
+    max: env.NODE_ENV === 'test' ? 100_000 : 300, timeWindow: '1 minute', keyGenerator: visitorOf,
     errorResponseBuilder: (_req, context) => new AppError(429, 'RATE_LIMITED', `Too many requests. Try again in ${context.after}.`),
   });
   if (!isProduction) {

@@ -39,7 +39,13 @@ export const appConfig = (app, own = {}) => ({
   agentRules: false,
   experimental: { agentUpgrade: false },
   // Written into the code of the app, so it can link to the others.
-  env: { APP_URL: URLS[app], API_URL, MARKETPLACE_URL: URLS.marketplace, KITCHEN_URL: URLS.kitchen },
+  env: {
+    APP_URL: URLS[app], API_URL, MARKETPLACE_URL: URLS.marketplace, KITCHEN_URL: URLS.kitchen,
+    // "true" shows that this is a public demo, with its sample account.
+    DEMO_MODE: process.env.DEMO_MODE || shared.DEMO_MODE || 'false',
+    // Vercel refuses requests above 4.5 MB.
+    MAX_UPLOAD_MB: process.env.VERCEL ? '4' : '50',
+  },
   // The browser only talks to this app, so its sign-in cookies stay first-party. The first part of the address tells the API which app is asking.
   rewrites: async () => [{ source: '/api/:path*', destination: `${API_URL}/${app}/api/:path*` }],
   headers: async () => [

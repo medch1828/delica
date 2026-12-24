@@ -10,6 +10,16 @@ Three separate apps, which share one database and one API:
 | Delica Kitchen | http://localhost:3001 | `Start Delica Kitchen.cmd` | Bakers, mobile first, with explanations in Darija that can be listened to |
 | Admin Console | http://localhost:3002 | `Start Admin Console.cmd` | The Delica team: approvals, orders, matching, moderation, disputes, audit history |
 
+## Try it online
+
+| App | Link |
+| --- | --- |
+| Marketplace | https://delica-marketplace.vercel.app |
+| Delica Kitchen | https://delica-kitchen.vercel.app |
+| Admin Console | https://delica-console.vercel.app |
+
+Press **Fill in the sample account** on the sign-in page. This is a public demo: everyone can open the Admin Console and see what others enter, so do not use real personal details. The sample accounts cannot be blocked or get another password, password reset is off, and a video or PDF can be up to 4 MB.
+
 ## Run it on your computer
 
 You need Node.js 22.12 or newer. Docker and PostgreSQL are not needed.
@@ -77,6 +87,18 @@ Also:
 - Put a proxy with HTTPS in front of the `marketplace`, `kitchen` and `admin` containers. It must set `X-Forwarded-For`, because request limits are per visitor. The API needs no public address.
 - Back up the `database` and `uploads` volumes. Uploads include register documents of bakeries.
 - Run one API container. A job inside it closes offers that were not answered in time, and request limits are counted in its memory. For more containers, move both out first.
+
+### On Vercel
+
+The online version has four Vercel projects, one for each folder in `apps`: `delica-marketplace`, `delica-kitchen`, `delica-console` (from `apps/admin`) and `delica-api`. Each folder has a `vercel.json`. The database is Neon and uploads go to a private Vercel Blob store, both connected to `delica-api`.
+
+To publish a change, run this in the main folder, once for each project that changed. The API also updates the tables:
+
+```
+npx vercel deploy --prod --project delica-api
+```
+
+The settings are in each project under Environment Variables. The API needs `JWT_SECRET`, `INTERNAL_KEY`, `DEMO_MODE` and the three app addresses. The apps need `API_URL`, `DEMO_MODE` and the three addresses, and the marketplace also needs the same `INTERNAL_KEY`. The apps read theirs while they are built, so publish them again after a change.
 
 ## Commands
 
